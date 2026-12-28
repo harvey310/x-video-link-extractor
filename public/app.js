@@ -4,8 +4,12 @@ const message = document.querySelector("#message");
 const result = document.querySelector("#result");
 const resultTitle = document.querySelector("#result-title");
 const meta = document.querySelector("#meta");
+const sourceTweetLink = document.querySelector("#source-tweet-link");
 const videoList = document.querySelector("#video-list");
 const submitButton = document.querySelector("#submit-button");
+const submitSpinner = submitButton.querySelector(".btn-spinner");
+const submitLabel = submitButton.querySelector(".btn-label");
+const pasteButton = document.querySelector("#paste-button");
 const resetButton = document.querySelector("#reset-button");
 const template = document.querySelector("#video-card-template");
 const API_BASE = "https://api.fxtwitter.com/2/status";
@@ -32,24 +36,56 @@ function extractStatusId(tweetUrl) {
 }
 
 function setMessage(text, type = "") {
+  if (!text) {
+    message.textContent = "";
+    message.className = "status-banner hidden";
+    return;
+  }
   message.textContent = text;
-  message.className = `message${type ? ` ${type}` : ""}`;
+  message.className = `status-banner${type ? ` ${type}` : ""}`;
+}
+
+function setLoading(isLoading) {
+  submitButton.disabled = isLoading;
+  submitSpinner.classList.toggle("hidden", !isLoading);
+  submitLabel.textContent = isLoading ? "解析中..." : "提取视频";
+}
+
+function syncInputActions() {
+  const hasValue = input.value.trim().length > 0;
+  resetButton.classList.toggle("hidden", !hasValue);
+}
+
+async function copyText(text, button, originalLabel) {
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = "已复制 ✓";
+    button.classList.add("copied");
+  } catch {
+    button.textContent = "复制失败";
+  }
+
+  window.setTimeout(() => {
+    button.textContent = originalLabel;
+    button.classList.remove("copied");
+  }, 1400);
 }
 
 function formatDuration(seconds) {
   if (!seconds || Number.isNaN(seconds)) {
-    return "时长未知";
+    return "";
   }
 
   const total = Math.round(seconds);
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const remainSeconds = total % 60;
+  const pad = (value) => String(value).padStart(2, "0");
 
   if (hours > 0) {
-    return `${hours}小时 ${minutes}分 ${remainSeconds}秒`;
+    return `${hours}:${pad(minutes)}:${pad(remainSeconds)}`;
   }
-  return `${minutes}分 ${remainSeconds}秒`;
+  return `${pad(minutes)}:${pad(remainSeconds)}`;
 }
 
 function formatBitrate(bitrate) {
@@ -57,23 +93,6 @@ function formatBitrate(bitrate) {
     return "码率未知";
   }
   return `${Math.round(bitrate / 1000)} kbps`;
-}
-
-function createVariantItem(variant) {
-  const li = document.createElement("li");
-  const label = ["点击打开"];
-  if (variant.width && variant.height) {
-    label.push(`${variant.width}x${variant.height}`);
-  }
-  label.push(formatBitrate(variant.bitrate));
-
-  const link = document.createElement("a");
-  link.href = variant.url;
-  link.target = "_blank";
-  link.rel = "noreferrer";
-  link.textContent = `${label.join(" · ")} 直链`;
-  li.append(link);
-  return li;
 }
 
 function pickMp4Variants(video) {
@@ -107,18 +126,6 @@ function pickMp4Variants(video) {
   return mp4Variants;
 }
 
-function createCaptionItem(caption) {
-  const li = document.createElement("li");
-  const link = document.createElement("a");
-  link.href = caption.url;
-  link.target = "_blank";
-  link.rel = "noreferrer";
-  const suffix = caption.format ? caption.format.toUpperCase() : "VTT";
-  link.textContent = `字幕 · ${caption.label}（${suffix}）`;
-  li.append(link);
-  return li;
-}
-
 function pickCaptions(video) {
   if (!Array.isArray(video?.captions)) {
     return [];
@@ -135,6 +142,91 @@ function pickCaptions(video) {
     }));
 }
 
+function createVariantItem(variant, isBest) {
+  const li = document.createElement("li");
+  li.className = "variant-row";
+
+  const info = document.createElement("div");
+  info.className = "variant-info";
+
+  const mainText = document.createElement("span");
+  mainText.className = "quality-main";
+  mainText.textContent = variant.width && variant.height
+    ? `${variant.width} × ${variant.height}`
+    : "MP4 视频";
+  info.append(mainText);
+
+  const subText = document.createElement("span");
+  subText.className = "quality-sub";
+  subText.textContent = formatBitrate(variant.bitrate);
+  info.append(subText);
+
+  if (isBest) {
+    const pill = document.createElement("span");
+    pill.className = "best-pill";
+    pill.textContent = "最高画质";
+    info.append(pill);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "row-actions";
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "row-btn";
+  copyBtn.textContent = "复制";
+  copyBtn.addEventListener("click", () => copyText(variant.url, copyBtn, "复制"));
+
+  const openLink = document.createElement("a");
+  openLink.className = "row-btn";
+  openLink.href = variant.url;
+  openLink.target = "_blank";
+  openLink.rel = "noreferrer";
+  openLink.textContent = "打开 ↗";
+
+  actions.append(copyBtn, openLink);
+  li.append(info, actions);
+  return li;
+}
+
+function createCaptionItem(caption) {
+  const li = document.createElement("li");
+  li.className = "caption-row";
+
+  const info = document.createElement("div");
+  info.className = "caption-info";
+
+  const mainText = document.createElement("span");
+  mainText.className = "quality-main";
+  mainText.textContent = caption.label;
+  info.append(mainText);
+
+  const subText = document.createElement("span");
+  subText.className = "quality-sub";
+  subText.textContent = (caption.format || "vtt").toUpperCase();
+  info.append(subText);
+
+  const actions = document.createElement("div");
+  actions.className = "row-actions";
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "row-btn";
+  copyBtn.textContent = "复制";
+  copyBtn.addEventListener("click", () => copyText(caption.url, copyBtn, "复制"));
+
+  const openLink = document.createElement("a");
+  openLink.className = "row-btn";
+  openLink.href = caption.url;
+  openLink.target = "_blank";
+  openLink.rel = "noreferrer";
+  openLink.textContent = "打开 ↗";
+
+  actions.append(copyBtn, openLink);
+  li.append(info, actions);
+  return li;
+}
+
 function normalizeVideo(video, index, source) {
   const variants = pickMp4Variants(video);
   if (variants.length === 0) {
@@ -145,7 +237,7 @@ function normalizeVideo(video, index, source) {
   return {
     id: video.id || `${source}-${index + 1}`,
     source,
-    title: `${source === "quote" ? "引用推文" : "当前推文"}视频 ${index + 1}`,
+    title: `${source === "quote" ? "引用推文" : "推文"}视频 ${index + 1}`,
     thumbnailUrl: video.thumbnail_url || "",
     durationSeconds: video.duration ?? null,
     width: video.width ?? bestVariant.width ?? null,
@@ -203,30 +295,63 @@ async function fetchTweetVideos(tweetUrl) {
 
 function renderVideos(payload) {
   const authorText = payload.author
-    ? `作者：${payload.authorName ? `${payload.authorName}（@${payload.author}）` : `@${payload.author}`}`
-    : "作者：未知";
-  meta.textContent = `${authorText} ｜ 推文编号：${payload.statusId}${payload.createdAt ? ` ｜ 发布时间：${payload.createdAt}` : ""}`;
-  resultTitle.textContent = `共找到 ${payload.videos.length} 条视频`;
+    ? `${payload.authorName ? `${payload.authorName}（@${payload.author}）` : `@${payload.author}`}`
+    : "未知作者";
+  const parts = [authorText, `编号 ${payload.statusId}`];
+  if (payload.createdAt) {
+    parts.push(payload.createdAt);
+  }
+  meta.textContent = parts.join(" · ");
+  resultTitle.textContent = `解析到 ${payload.videos.length} 条视频`;
+
+  if (payload.tweetUrl) {
+    sourceTweetLink.href = payload.tweetUrl;
+    sourceTweetLink.classList.remove("hidden");
+  } else {
+    sourceTweetLink.classList.add("hidden");
+  }
 
   videoList.innerHTML = "";
   payload.videos.forEach((video) => {
     const fragment = template.content.cloneNode(true);
     const thumb = fragment.querySelector(".thumb");
+    const durationTag = fragment.querySelector(".duration-tag");
+    const sourceTag = fragment.querySelector(".source-tag");
     const title = fragment.querySelector(".video-title");
-    const badge = fragment.querySelector(".video-badge");
     const videoMeta = fragment.querySelector(".video-meta");
+    const downloadLink = fragment.querySelector(".btn-download");
+    const copyBestBtn = fragment.querySelector(".btn-copy-best");
     const variantList = fragment.querySelector(".variant-list");
     const captionBlock = fragment.querySelector(".caption-block");
     const captionList = fragment.querySelector(".caption-list");
 
     thumb.src = video.thumbnailUrl || "";
     thumb.alt = `${video.title} 封面`;
-    title.textContent = video.title;
-    badge.textContent = video.source === "quote" ? "引用推文" : "当前推文";
-    videoMeta.textContent = `${video.width || "未知"}x${video.height || "未知"} ｜ ${formatDuration(video.durationSeconds)} ｜ 直接点下面链接打开视频`;
 
-    video.variants.forEach((variant) => {
-      variantList.append(createVariantItem(variant));
+    const durationText = formatDuration(video.durationSeconds);
+    if (durationText) {
+      durationTag.textContent = durationText;
+      durationTag.classList.remove("hidden");
+    }
+
+    sourceTag.textContent = video.source === "quote" ? "引用推文" : "原推文";
+    title.textContent = video.title;
+
+    const metaParts = [];
+    if (video.width && video.height) {
+      metaParts.push(`${video.width} × ${video.height}`);
+    }
+    metaParts.push(`${video.variants.length} 种清晰度`);
+    if (video.captions.length > 0) {
+      metaParts.push(`${video.captions.length} 条字幕`);
+    }
+    videoMeta.textContent = metaParts.join(" · ");
+
+    downloadLink.href = video.directUrl;
+    copyBestBtn.addEventListener("click", () => copyText(video.directUrl, copyBestBtn, "复制直链"));
+
+    video.variants.forEach((variant, index) => {
+      variantList.append(createVariantItem(variant, index === 0));
     });
 
     if (video.captions.length > 0 && captionBlock && captionList) {
@@ -247,30 +372,54 @@ form.addEventListener("submit", async (event) => {
   const url = input.value.trim();
   if (!url) {
     setMessage("请先输入推文地址", "error");
+    input.focus();
     return;
   }
 
-  submitButton.disabled = true;
+  setLoading(true);
   result.classList.add("hidden");
-  setMessage("正在解析，请稍等...");
+  setMessage("正在解析视频与字幕信息，请稍候...");
 
   try {
     const payload = await fetchTweetVideos(url);
     renderVideos(payload);
-    setMessage("解析成功，可以直接点击打开或下载", "success");
+    setMessage("解析成功，可直接打开最高画质或一键复制直链。", "success");
   } catch (error) {
     const text = error instanceof Error ? error.message : "解析失败";
     setMessage(text, "error");
   } finally {
-    submitButton.disabled = false;
+    setLoading(false);
+  }
+});
+
+input.addEventListener("input", syncInputActions);
+
+pasteButton.addEventListener("click", async () => {
+  try {
+    const text = (await navigator.clipboard.readText()).trim();
+    if (!text) {
+      setMessage("剪贴板里没有内容", "error");
+      return;
+    }
+    input.value = text;
+    syncInputActions();
+    setMessage("");
+    input.focus();
+  } catch {
+    setMessage("无法自动读取剪贴板，请长按输入框手动粘贴。", "error");
+    input.focus();
   }
 });
 
 resetButton.addEventListener("click", () => {
   input.value = "";
+  syncInputActions();
   result.classList.add("hidden");
   videoList.innerHTML = "";
   meta.textContent = "";
+  sourceTweetLink.classList.add("hidden");
   setMessage("");
   input.focus();
 });
+
+syncInputActions();
