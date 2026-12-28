@@ -255,20 +255,35 @@ button:hover,
   line-height: 1.6;
 }
 
-.variant-list {
+.variant-list,
+.caption-list {
   margin: 6px 0 0;
   padding-left: 18px;
   line-height: 1.8;
+  color: var(--muted);
 }
 
-.variant-list a {
+.variant-list a,
+.caption-list a {
   color: var(--accent-dark);
   text-decoration: none;
   word-break: break-all;
 }
 
-.variant-list a:hover {
+.variant-list a:hover,
+.caption-list a:hover {
   text-decoration: underline;
+}
+
+.caption-block {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.caption-label {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 @media (max-width: 720px) {

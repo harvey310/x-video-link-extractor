@@ -8,16 +8,17 @@
 
 - 输入 X 推文地址
 - 自动提取推文编号
-- 调用 FxTwitter 开源服务解析视频信息
+- 调用 FxEmbed（原 FxTwitter）开源服务解析视频信息
 - 输出最高码率 MP4 直链
 - 展示全部可用清晰度
+- 自动提取可用视频字幕轨（WebVTT）
 - 支持手机端打开
 - 支持复制直链、打开直链、直接下载
 
 ## 技术架构
 
 - 前端：原生 HTML + CSS + JavaScript
-- 解析来源：浏览器直接请求 `api.fxtwitter.com/status/{id}`
+- 解析来源：浏览器直接请求 `api.fxtwitter.com/2/status/{id}?captions=1`（[FxEmbed/FxEmbed](https://github.com/FxEmbed/FxEmbed) v2 接口）
 - 部署方式：直接部署 `public/` 到任意静态网站平台
 
 ## 本地预览
