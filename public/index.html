@@ -2,38 +2,36 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#f7f6f2" />
     <link
       rel="icon"
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23121417'/%3E%3Cpath d='M22.2 7h3.1l-6.8 7.8 8 10.2h-6.2l-4.9-6.3-5.6 6.3H6.7l7.3-8.3L6.3 7h6.4l4.4 5.8L22.2 7Zm-1.1 16.2h1.7L11.8 8.7H10l11.1 14.5Z' fill='%23ffffff'/%3E%3C/svg%3E"
     />
-    <title>X 视频直链提取｜清晰度解析与一键下载</title>
+    <title>X 视频直链提取｜手机端高清下载</title>
     <meta
       name="description"
-      content="粘贴 X / Twitter 推文地址，快速提取最高画质 MP4 视频直链、全部清晰度及 WebVTT 字幕轨。"
+      content="粘贴 X / Twitter 推文地址，快速提取最高画质 MP4 视频直链及全部可用清晰度。"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261228-2" />
+    <link rel="stylesheet" href="./styles.css?v=20261229-1" />
   </head>
   <body>
     <main class="page">
       <header class="hero">
         <div class="brand-row">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
               <path
                 d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.45-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77Z"
                 fill="currentColor"
               />
             </svg>
           </span>
-          <span class="brand-name">X Video Link Extractor</span>
+          <span class="brand-name">X 视频提取</span>
         </div>
-        <h1>粘贴推文链接，直接获取高清视频直链</h1>
-        <p class="hero-subtitle">
-          自动解析最高画质 MP4、全部可用清晰度与 WebVTT 字幕轨，纯浏览器本地运行。
-        </p>
+        <h1>粘贴推文链接，拿高清视频直链</h1>
+        <p class="hero-subtitle">支持最高画质 MP4 与全部清晰度，一键复制或打开。</p>
       </header>
 
       <section class="composer-card" aria-label="推文链接输入">
@@ -76,27 +74,14 @@
               >
                 粘贴
               </button>
-              <button
-                id="reset-button"
-                type="button"
-                class="inline-btn icon-only hidden"
-                title="清空输入"
-                aria-label="清空输入"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M18 6 6 18M6 6l12 12"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
             </div>
-            <button id="submit-button" type="submit" class="btn-primary">
-              <span class="btn-spinner hidden" aria-hidden="true"></span>
-              <span class="btn-label">提取视频</span>
-            </button>
+            <div class="action-row">
+              <button id="submit-button" type="submit" class="btn-primary">
+                <span class="btn-spinner hidden" aria-hidden="true"></span>
+                <span class="btn-label">提取视频</span>
+              </button>
+              <button id="reset-button" type="button" class="btn-secondary">重置</button>
+            </div>
           </div>
           <p class="hint">
             支持 <code>x.com/.../status/数字</code> 与 <code>twitter.com/.../status/数字</code>，同时兼容引用推文中的视频。
@@ -130,29 +115,18 @@
 
         <div class="video-content">
           <div class="video-top">
-            <div>
-              <h3 class="video-title"></h3>
-              <p class="video-meta"></p>
-            </div>
-            <div class="best-actions">
-              <a class="btn-download" target="_blank" rel="noreferrer">打开最高画质</a>
-              <button type="button" class="btn-copy-best">复制直链</button>
-            </div>
+            <h3 class="video-title"></h3>
+            <p class="video-meta"></p>
           </div>
 
           <div class="section-block">
             <p class="section-label">全部可用清晰度</p>
             <ul class="variant-list"></ul>
           </div>
-
-          <div class="section-block caption-block hidden">
-            <p class="section-label">字幕轨道（WebVTT）</p>
-            <ul class="caption-list"></ul>
-          </div>
         </div>
       </article>
     </template>
 
-    <script type="module" src="./app.js?v=20261228-2"></script>
+    <script type="module" src="./app.js?v=20261229-1"></script>
   </body>
 </html>

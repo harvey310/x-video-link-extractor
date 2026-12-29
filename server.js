@@ -146,7 +146,7 @@ export function collectVideos(tweet) {
 export async function fetchTweetVideos(tweetUrl) {
   const normalizedUrl = normalizeTweetUrl(tweetUrl);
   const statusId = extractStatusId(normalizedUrl);
-  const endpoint = `${apiBase.replace(/\/+$/, "")}/${statusId}?captions=1`;
+  const endpoint = `${apiBase.replace(/\/+$/, "")}/${statusId}`;
   const response = await fetch(endpoint, {
     headers: {
       "User-Agent": "x-video-link-extractor/1.0",
