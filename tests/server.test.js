@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 
 import {
   collectVideos,
+  extractScreenName,
   extractStatusId,
   extractTweetPayload,
   normalizeTweetUrl,
+  parseVxTwitterPayload,
   pickCaptions,
   pickMp4Variants,
 } from "../server.js";
@@ -14,6 +16,21 @@ test("normalizeTweetUrl 会拦截非 X 域名", () => {
   assert.throws(
     () => normalizeTweetUrl("https://example.com/status/1"),
     /仅支持 x.com 或 twitter.com 的推文地址/,
+  );
+});
+
+test("normalizeTweetUrl 支持手机端分享文案与 mobile/fxtwitter 域名", () => {
+  assert.equal(
+    normalizeTweetUrl("看看这个视频 https://mobile.x.com/evanstanjpcv/status/2138099302685909387?s=19"),
+    "https://mobile.x.com/evanstanjpcv/status/2138099302685909387?s=19",
+  );
+  assert.equal(
+    extractScreenName("https://x.com/evanstanjpcv/status/2138099302685909387?s=19"),
+    "evanstanjpcv",
+  );
+  assert.equal(
+    extractScreenName("https://x.com/i/status/2138099302685909387"),
+    "Twitter",
   );
 });
 
@@ -57,6 +74,37 @@ test("extractTweetPayload 同时兼容 FxEmbed v2 status 和旧版 tweet", () =>
   assert.equal(v2.id, "1");
   assert.equal(v1.id, "2");
   assert.equal(empty, null);
+});
+
+test("parseVxTwitterPayload 能解析备用接口返回的视频与时长", () => {
+  const parsed = parseVxTwitterPayload(
+    {
+      tweetID: "2138099302685909387",
+      tweetURL: "https://twitter.com/evanstanjpcv/status/2138099302685909387",
+      user_screen_name: "evanstanjpcv",
+      user_name: "Demo",
+      date: "Wed Dec 30 02:26:12 +0000 2026",
+      media_extended: [
+        {
+          id_str: "2138097572904669184",
+          type: "video",
+          duration_millis: 5444021,
+          size: { width: 1920, height: 1080 },
+          thumbnail_url: "https://pbs.twimg.com/thumb.jpg",
+          url: "https://video.twimg.com/amplify_video/demo.mp4",
+        },
+      ],
+    },
+    "2138099302685909387",
+    "https://x.com/evanstanjpcv/status/2138099302685909387",
+  );
+
+  assert.equal(parsed.provider, "vxtwitter");
+  assert.equal(parsed.videos.length, 1);
+  assert.equal(parsed.videos[0].width, 1920);
+  assert.equal(parsed.videos[0].height, 1080);
+  assert.equal(parsed.videos[0].durationSeconds, 5444.021);
+  assert.equal(parsed.videos[0].directUrl, "https://video.twimg.com/amplify_video/demo.mp4");
 });
 
 test("pickCaptions 会提取有效 WebVTT 字幕轨并忽略空链接", () => {

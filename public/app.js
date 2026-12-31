@@ -12,27 +12,54 @@ const submitLabel = submitButton.querySelector(".btn-label");
 const pasteButton = document.querySelector("#paste-button");
 const resetButton = document.querySelector("#reset-button");
 const template = document.querySelector("#video-card-template");
-const API_BASE = "https://api.fxtwitter.com/2/status";
 
-function extractStatusId(tweetUrl) {
+const FX_API_BASE = "https://api.fxtwitter.com/2/status";
+const VX_API_BASE = "https://api.vxtwitter.com";
+
+const SUPPORTED_HOSTS = new Set([
+  "x.com",
+  "www.x.com",
+  "mobile.x.com",
+  "twitter.com",
+  "www.twitter.com",
+  "mobile.twitter.com",
+  "fxtwitter.com",
+  "vxtwitter.com",
+  "fixupx.com",
+  "fixvx.com"
+]);
+
+function parseTweetInput(rawInput) {
+  const text = String(rawInput || "").trim();
+  const embeddedUrl = text.match(/https?:\/\/[^\s]+/i)?.[0] || text;
+
   let parsed;
   try {
-    parsed = new URL(tweetUrl);
+    parsed = new URL(embeddedUrl);
   } catch {
     throw new Error("请输入完整的推文地址");
   }
 
   const hostname = parsed.hostname.toLowerCase();
-  if (!["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(hostname)) {
+  if (!SUPPORTED_HOSTS.has(hostname)) {
     throw new Error("仅支持 x.com 或 twitter.com 的推文地址");
   }
 
-  const match = parsed.pathname.match(/\/status\/(\d+)/);
-  if (!match) {
+  const statusMatch = parsed.pathname.match(/\/status(?:es)?\/(\d+)/);
+  if (!statusMatch) {
     throw new Error("地址里没有找到推文编号");
   }
 
-  return match[1];
+  const userMatch = parsed.pathname.match(/^\/([^/]+)\/status(?:es)?\/\d+/);
+  const screenName = userMatch && userMatch[1] && userMatch[1].toLowerCase() !== "i"
+    ? userMatch[1]
+    : "Twitter";
+
+  return {
+    tweetUrl: parsed.toString(),
+    statusId: statusMatch[1],
+    screenName
+  };
 }
 
 function setMessage(text, type = "") {
@@ -137,8 +164,8 @@ function pickMp4Variants(video) {
     mp4Variants.push({
       url: video.url,
       bitrate: 0,
-      width: video.width ?? null,
-      height: video.height ?? null,
+      width: video.width ?? video.size?.width ?? null,
+      height: video.height ?? video.size?.height ?? null,
       contentType: "video/mp4"
     });
   }
@@ -205,13 +232,13 @@ function normalizeVideo(video, index, source) {
 
   const bestVariant = variants[0];
   return {
-    id: video.id || `${source}-${index + 1}`,
+    id: video.id || video.id_str || `${source}-${index + 1}`,
     source,
     title: `${source === "quote" ? "引用推文" : "推文"}视频 ${index + 1}`,
     thumbnailUrl: video.thumbnail_url || "",
-    durationSeconds: video.duration ?? null,
-    width: video.width ?? bestVariant.width ?? null,
-    height: video.height ?? bestVariant.height ?? null,
+    durationSeconds: video.duration ?? (typeof video.duration_millis === "number" ? video.duration_millis / 1000 : null),
+    width: video.width ?? video.size?.width ?? bestVariant.width ?? null,
+    height: video.height ?? video.size?.height ?? bestVariant.height ?? null,
     directUrl: bestVariant.url,
     variants
   };
@@ -233,22 +260,52 @@ function collectVideos(tweet) {
   return allVideos;
 }
 
-async function fetchTweetVideos(tweetUrl) {
-  const statusId = extractStatusId(tweetUrl);
-  const response = await fetch(`${API_BASE}/${statusId}`, {
+function parseVxTwitterPayload(payload, statusId, fallbackUrl) {
+  if (!payload || typeof payload !== "object" || payload.error) {
+    throw new Error(payload?.error || "备用解析服务没有返回有效结果");
+  }
+
+  const mapMedia = (mediaList, source) =>
+    (Array.isArray(mediaList) ? mediaList : [])
+      .filter((item) => item && (item.type === "video" || item.type === "gif") && typeof item.url === "string")
+      .map((item, index) => normalizeVideo(item, index, source))
+      .filter(Boolean);
+
+  const currentVideos = mapMedia(payload.media_extended, "tweet");
+  const quoteVideos = mapMedia(payload.qrt?.media_extended, "quote");
+  const videos = [...currentVideos, ...quoteVideos];
+
+  if (videos.length === 0) {
+    throw new Error("这条推文里没有可下载的视频");
+  }
+
+  return {
+    statusId: payload.tweetID || statusId,
+    tweetUrl: payload.tweetURL || fallbackUrl,
+    author: payload.user_screen_name || "",
+    authorName: payload.user_name || "",
+    text: payload.text || "",
+    createdAt: payload.date || "",
+    provider: "vxtwitter",
+    videos
+  };
+}
+
+async function fetchFromFxEmbed(statusId, tweetUrl) {
+  const response = await fetch(`${FX_API_BASE}/${statusId}`, {
     headers: {
       Accept: "application/json"
     }
   });
 
   if (!response.ok) {
-    throw new Error(`解析服务返回异常：${response.status}`);
+    throw new Error(`主解析服务返回异常：${response.status}`);
   }
 
   const payload = await response.json();
   const tweet = payload?.status || payload?.tweet;
-  if (payload?.code !== 200 || !tweet) {
-    throw new Error(payload?.message || "解析服务没有返回有效结果");
+  if (payload?.code !== 200 || !tweet || tweet.type === "tombstone") {
+    throw new Error(payload?.message || tweet?.message || "主解析服务没有返回有效结果");
   }
 
   return {
@@ -258,8 +315,44 @@ async function fetchTweetVideos(tweetUrl) {
     authorName: tweet.author?.name || "",
     text: tweet.text || "",
     createdAt: tweet.created_at || "",
+    provider: "fxembed",
     videos: collectVideos(tweet)
   };
+}
+
+async function fetchFromVxTwitter(screenName, statusId, tweetUrl) {
+  const response = await fetch(`${VX_API_BASE}/${encodeURIComponent(screenName)}/status/${statusId}`, {
+    headers: {
+      Accept: "application/json"
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error(`备用解析服务返回异常：${response.status}`);
+  }
+
+  const payload = await response.json();
+  return parseVxTwitterPayload(payload, statusId, tweetUrl);
+}
+
+async function fetchTweetVideos(rawUrl) {
+  const { tweetUrl, statusId, screenName } = parseTweetInput(rawUrl);
+
+  let primaryError;
+  try {
+    return await fetchFromFxEmbed(statusId, tweetUrl);
+  } catch (error) {
+    primaryError = error;
+  }
+
+  try {
+    return await fetchFromVxTwitter(screenName, statusId, tweetUrl);
+  } catch (fallbackError) {
+    if (primaryError?.message === "这条推文里没有可下载的视频" && fallbackError?.message === "这条推文里没有可下载的视频") {
+      throw primaryError;
+    }
+    throw new Error("解析失败：该推文可能已删除、设为私密或受地区/年龄限制（主备解析源均未获取到视频）");
+  }
 }
 
 function renderVideos(payload) {
